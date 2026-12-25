@@ -1,0 +1,14 @@
+#!/bin/sh
+# winenode [NODE ARGS...]: runs the Windows node.exe under Wine so that it works when its input or output is piped.
+# Stock Wine hands node.exe the Unix pipe itself, which libuv refuses ("Error: open EISDIR"); this starts node
+# through land/stdiopipe, which gives it Windows pipes and copies the bytes. Output, stderr and the exit code
+# pass through unchanged.
+#   WINENODE_EXE   the node.exe to run (default: node.exe, found by Wine in the current directory or PATH)
+#   WINENODE_PIPE  the built stdiopipe.exe (default: land/out/bin/stdiopipe.exe, made by land/build.sh)
+here=$(cd "$(dirname "$0")" && pwd)
+pipe=${WINENODE_PIPE:-$here/../out/bin/stdiopipe.exe}
+node=${WINENODE_EXE:-node.exe}
+[ -f "$pipe" ] || { echo "winenode: $pipe is missing, run land/build.sh" >&2; exit 127; }
+# Wine turns only the first path into a Windows one, so say the second the Windows way (Z: is /)
+case $node in /*) node="Z:$(printf '%s' "$node" | tr / '\\')" ;; esac
+exec "${WINE:-wine}" "$pipe" "$node" "$@"

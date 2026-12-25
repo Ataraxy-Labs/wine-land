@@ -84,6 +84,7 @@ static struct list *file_get_kernel_obj_list( struct object *obj );
 static void file_destroy( struct object *obj );
 
 static enum server_fd_type file_get_fd_type( struct fd *fd );
+static void file_set_file_info( struct fd *fd, struct async *async, unsigned int info_class );
 
 static const struct object_ops file_ops =
 {
@@ -105,7 +106,7 @@ static const struct fd_ops file_fd_ops =
 {
     .get_fd_type   = file_get_fd_type,
     .get_file_info = default_fd_get_file_info,
-    .set_file_info = default_fd_set_file_info,
+    .set_file_info = file_set_file_info,
     .ioctl         = default_fd_ioctl,
     .queue_async   = default_fd_queue_async,
 };
@@ -266,6 +267,30 @@ static enum server_fd_type file_get_fd_type( struct fd *fd )
     if (S_ISREG(file->mode) || S_ISBLK(file->mode)) return FD_TYPE_FILE;
     if (S_ISDIR(file->mode)) return FD_TYPE_DIR;
     return FD_TYPE_CHAR;
+}
+
+static void file_set_file_info( struct fd *fd, struct async *async, unsigned int info_class )
+{
+    struct file *file = get_fd_user( fd );
+
+    /* A Unix pipe or socket that was given to us as a handle (the stdout of "wine foo.exe | cat") is a
+     * blocking byte pipe. Asking for exactly that has to succeed: programs ask it of every pipe they are
+     * handed (SetNamedPipeHandleState in libuv) and give up when the answer is "not implemented". */
+    if (info_class == FilePipeInformation && (S_ISFIFO(file->mode) || S_ISSOCK(file->mode)))
+    {
+        const FILE_PIPE_INFORMATION *info = get_req_data();
+
+        if (get_req_data_size() < sizeof(*info))
+            set_error( STATUS_INFO_LENGTH_MISMATCH );
+        else if ((info->CompletionMode | info->ReadMode) & ~1)
+            set_error( STATUS_INVALID_PARAMETER );
+        else if (info->ReadMode != FILE_PIPE_BYTE_STREAM_MODE)
+            set_error( STATUS_INVALID_PARAMETER );  /* as for a byte pipe */
+        else if (info->CompletionMode != FILE_PIPE_QUEUE_OPERATION)
+            set_error( STATUS_NOT_SUPPORTED );
+        return;
+    }
+    default_fd_set_file_info( fd, async, info_class );
 }
 
 static struct fd *file_get_fd( struct object *obj )
