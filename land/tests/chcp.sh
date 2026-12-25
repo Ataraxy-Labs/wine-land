@@ -26,4 +26,3 @@ set -e
 [ $rc3 -ne 0 ]; echo "$bad" | grep -q "^Invalid code page$"
 [ $rc4 -eq 0 ]; echo "$cur" | grep -q "^Active code page: [1-9][0-9]*$"
 [ $rc5 -eq 0 ]; [ "$bat" = "ok" ]
-exit 1 # diag

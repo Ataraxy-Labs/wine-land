@@ -18,8 +18,6 @@
 
 #include <windows.h>
 #include <stdlib.h>
-#include <stdio.h>
-#include <winternl.h>
 #include "resource.h"
 
 #include "wine/debug.h"
@@ -115,20 +113,9 @@ int __cdecl wmain(int argc, WCHAR *argv[])
 
         codepage = _wtoi(argv[1]);
         success = SetConsoleCP(codepage) && SetConsoleOutputCP(codepage);
-        {
-            DWORD le = GetLastError();
-            WCHAR buf[256];
-            UINT cp;
-            SetLastError(0xdeadbeef);
-            cp = GetConsoleCP();
-            swprintf(buf, ARRAY_SIZE(buf), L"diag: set=%d le=%lu ConsoleHandle=%p GetConsoleCP=%u le=%lu OutputCP=%u valid=%d oem=%u\n",
-                     success, le, NtCurrentTeb()->Peb->ProcessParameters->ConsoleHandle, cp, GetLastError(),
-                     GetConsoleOutputCP(), IsValidCodePage(codepage), GetOEMCP());
-            output_writeconsole(buf, lstrlenW(buf));
-        }
 
-        /* Without a console (e.g. output piped in a detached process) there is
-         * nothing to set, a valid code page is not an error then.
+        /* Without a console (e.g. started from a shell with no window) there
+         * is nothing to set, so a valid code page is not an error.
          */
         if (!success && !GetConsoleCP() && IsValidCodePage(codepage))
             success = TRUE;
