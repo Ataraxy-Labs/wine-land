@@ -11,6 +11,7 @@ must() { if [ "$2" = ok ]; then say "PASS $1"; else say "FAIL $1"; bad=1; fi; } 
 try()  { if [ "$2" = ok ]; then say "PASS $1"; else say "FAIL $1 (optional)"; fi; }
 finish() { echo "---- netfx summary"; printf '%s\n' "${lines[@]}"; exit $bad; }
 ok() { "$@" >/dev/null 2>&1 && echo ok || echo no; }
+run() { local t=$1; shift; timeout "$t" "$@" > run.out 2>&1; rc=$?; out=$(tr -d '\r' < run.out); }   # sets out and rc
 is_clr() {   # a PE file whose CLR header directory (the 15th) is set is a .NET assembly, not a native program
   python3 - "$1" <<'PY'
 import struct, sys
@@ -39,7 +40,7 @@ must "hello.exe is a CLR assembly, not a native program" "$(ok is_clr hello.exe)
 
 # what happens before wine-mono is there (only told, not judged)
 if [ ! -d "${WINEPREFIX:-$HOME/.wine}/drive_c/windows/mono" ]; then
-  out=$(timeout 60 wine hello.exe 2>&1 | tr -d '\r'); rc=${PIPESTATUS[0]}
+  run 60 wine hello.exe
   say "INFO before setup-mono: wine hello.exe -> rc=$rc, $(echo "$out" | grep -c '^CLR=') CLR lines, said: $(echo "$out" | head -2 | tr '\n' ' ' | cut -c1-120)"
   say "INFO wine works at all: $(wine --version) cmd says '$(wine cmd /c echo hi 2>&1 | tr -d '\r')' winepath says '$(winepath -w "$work" 2>&1 | tr -d '\r')' TMPDIR=$work"
 fi
@@ -61,7 +62,7 @@ must "setup-mono.sh a second time does nothing ($(awk -v a="$t" -v b="$(date +%s
 
 # 3. the program
 t=$(date +%s.%N)
-out=$(timeout 120 wine hello.exe alpha "two words" 2>&1 | tr -d '\r'); rc=${PIPESTATUS[0]}
+run 120 wine hello.exe alpha "two words"
 echo "$out"
 say "INFO wine hello.exe took $(awk -v a="$t" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}') s: $(echo "$out" | grep -E '^(CLR|OS|BITS|RUNTIME)=' | tr '\n' ' ')"
 must "hello.exe exit code is 42 (got $rc)" "$([ "$rc" = 42 ] && echo ok)"
@@ -79,7 +80,7 @@ must "Regex" "$(has '^REGEX=11\|3\|0\|x86\|a<1>b<2>c<3>$')"
 # 4. things tried and reported; none of them fails the test
 # registry
 mcs -nologo -out:registry.exe "$src/registry.cs" 2>&1 | tail -5
-out=$(timeout 60 wine registry.exe 2>&1 | tr -d '\r'); rc=${PIPESTATUS[0]}; echo "$out"
+run 60 wine registry.exe; echo "$out"
 regq() { wine reg query "$1" /v "$2" 2>/dev/null | tr -d '\r' | sed -n "s/^ *$2 *REG_[A-Z_]* *//p"; }
 prod=$(regq 'HKLM\Software\Microsoft\Windows NT\CurrentVersion' ProductName)
 ans=$(regq 'HKCU\Software\LandNetfx' answer)
@@ -89,18 +90,18 @@ wine reg delete 'HKCU\Software\LandNetfx' /f >/dev/null 2>&1
 
 # https
 mcs -nologo -out:webclient.exe "$src/webclient.cs" 2>&1 | tail -5
-out=$(timeout 90 wine webclient.exe https://example.com 2>&1 | tr -d '\r'); rc=${PIPESTATUS[0]}
+run 90 wine webclient.exe https://example.com
 say "INFO webclient https rc=$rc: $(echo "$out" | tail -2 | tr '\n' ' ' | cut -c1-400)"
 try "WebClient fetches https://example.com" "$([ "$rc" = 0 ] && echo "$out" | grep -q 'title=Example Domain' && echo ok)"
 if [ "$rc" != 0 ]; then
-  out=$(timeout 90 wine webclient.exe http://example.com 2>&1 | tr -d '\r'); rc=${PIPESTATUS[0]}
+  run 90 wine webclient.exe http://example.com
   say "INFO webclient plain http rc=$rc: $(echo "$out" | tail -1 | cut -c1-300)"
 fi
 
 # nuget.exe
 if curl -fsSL --retry 2 -o nuget.exe https://dist.nuget.org/win-x86-commandline/latest/nuget.exe; then
   t=$(date +%s.%N)
-  out=$(timeout 120 wine nuget.exe help 2>&1 | tr -d '\r'); rc=${PIPESTATUS[0]}
+  run 120 wine nuget.exe help
   echo "$out" | head -8
   say "INFO nuget.exe ($(( $(wc -c < nuget.exe) / 1024 )) KB, $(is_clr nuget.exe 2>&1 | tail -1)) help -> rc=$rc in $(awk -v a="$t" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}') s, $(echo "$out" | wc -l) lines, first: $(echo "$out" | grep -m1 . | cut -c1-80)"
   try "nuget.exe help" "$([ "$rc" = 0 ] && echo "$out" | grep -q '^NuGet Version: [0-9]' && echo "$out" | grep -q '^usage: NuGet' && echo ok)"
