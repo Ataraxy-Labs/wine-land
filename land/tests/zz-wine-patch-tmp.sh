@@ -1,13 +1,12 @@
 # TEMPORARY: the stock Wine with this tree's patched wineserver and ntdll.so laid over it
 . land/tests/node/get-node.sh
 B=$(dirname "$(dirname "$(command -v wine)")"); W=/tmp/wp; T=$(mktemp -d)
-echo "stock: $B"; ls "$B" "$B/bin" "$B/lib/wine" | tr '\n' ' '; echo
+echo "stock: $B"; ls -la "$B/bin/wine" "$B/bin/wineserver"; file -L "$B/bin/wine" | cut -c1-120; du -sh "$B" | tail -1
 wineserver -k; sleep 1
-rm -rf $W; mkdir -p $W; cp -as "$B/." $W/ 2>&1 | tail -2
-rm -rf $W/bin; cp -aL "$B/bin" $W/bin
-ls -la $W/lib/wine/x86_64-unix/ntdll.so $W/bin/wineserver server/wineserver dlls/ntdll/ntdll.so
-rm -f $W/lib/wine/x86_64-unix/ntdll.so $W/bin/wineserver
-cp dlls/ntdll/ntdll.so $W/lib/wine/x86_64-unix/ntdll.so; cp server/wineserver $W/bin/wineserver
+rm -rf $W; cp -a "$B" $W
+ns=$(find $W -name ntdll.so -path '*x86_64-unix*'); ws=$(readlink -f $W/bin/wineserver); echo "replacing $ns and $ws"
+rm -f "$ns" "$ws"; cp dlls/ntdll/ntdll.so "$ns"; cp server/wineserver "$ws"
+LD_DEBUG=libs $W/bin/wine --version 2>&1 | grep -m3 "ntdll.so"
 export PATH=$W/bin:$PATH
 echo "wine is $(command -v wine), $(wine --version 2>&1)"
 x86_64-w64-mingw32-gcc -O2 -o "$T/probe.exe" land/tests/node/probe.c -lntdll
