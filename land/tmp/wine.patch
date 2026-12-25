@@ -1,122 +1,118 @@
-┌─ dlls/ntdll/unix/file.c ────────────────────────────
-│
-│  ∆ function   NtQueryInformationFile    [modified]
-│  → struct     server_open_file_object::async_irp [moved]
-│    moved from NtQueryVolumeInformationFile
-│  → struct     server_open_file_object::async_irp [moved]
-│    moved from NtQueryVolumeInformationFile
-│  → function   server_open_file_object::open_file_object [moved]
-│    moved from server_open_file_object@L5430
-│  → struct     server_read_file::async_irp [moved]
-│    moved from NtFlushBuffersFileEx
-│  → struct     server_read_file::async_irp [moved]
-│    moved from NtFlushBuffersFileEx
-│  → struct     server_write_file::async_irp [moved]
-│    moved from server_set_file_info@L6458
-│  → struct     server_write_file::async_irp [moved]
-│    moved from server_set_file_info@L6458
-│  → struct     server_set_file_info::async_irp [moved]
-│    moved from server_write_file
-│  → struct     server_set_file_info::async_irp [moved]
-│    moved from server_write_file
-│  → function   server_set_file_info::set_file_info [moved]
-│    moved from server_set_file_info@L6458
-│  → struct     NtFlushBuffersFileEx::async_irp [moved]
-│    moved from server_read_file
-│  → struct     NtFlushBuffersFileEx::async_irp [moved]
-│    moved from server_read_file
-│  → struct     NtQueryVolumeInformationFile::async_irp [moved]
-│    moved from server_open_file_object@L5430
-│  → struct     NtQueryVolumeInformationFile::async_irp [moved]
-│    moved from server_open_file_object@L5430
-│  → struct     NtQueryVolumeInformationFile::mountmgr_unix_drive [moved]
-│    moved from set_volume_label
-│  → struct     NtQueryVolumeInformationFile::mountmgr_unix_drive [moved]
-│    moved from set_volume_label
-│  → struct     set_volume_label::mountmgr_unix_drive [moved]
-│    moved from NtQueryVolumeInformationFile
-│  → struct     set_volume_label::mountmgr_unix_drive [moved]
-│    moved from NtQueryVolumeInformationFile
-│
-└───────────────────────────────────────────────────────
-
-Summary: 1 modified, 18 moved across 1 file
-Analyzed 391 entities, 372 unchanged filtered out
-┌─ server/file.c ─────────────────────────────────────
-│
-│  ⊕ function   file_set_file_info        [added]
-│  ∆ variable   file_fd_ops               [modified]
-│  → struct     create_file::object       [moved]
-│    moved from create_file@L608
-│  → struct     create_file::fd           [moved]
-│    moved from create_file@L608
-│  → struct     create_file::sid          [moved]
-│    moved from file_set_sd@L466
-│  → struct     file_dump::file           [moved]
-│    moved from file_destroy@L550
-│  → struct     file_dump::file           [moved]
-│    moved from file_destroy@L550
-│  → struct     file_get_fd_type::file    [moved]
-│    moved from file_get_kernel_obj_list@L544
-│  ⊕ function   file_set_file_info        [added]
-│  → struct     file_set_file_info::file  [moved]
-│    moved from file_get_kernel_obj_list@L544
-│  → struct     file_get_fd::file         [moved]
-│    moved from file_open_file@L525
-│  → struct     file_get_fd::file         [moved]
-│    moved from file_open_file@L525
-│  → struct     file_get_fd::fd           [moved]
-│    moved from file_get_fd@L271
-│  → struct     mode_to_sd::ace           [moved]
-│    moved from sd_to_mode
-│  → struct     mode_to_sd::ace           [moved]
-│    moved from sd_to_mode
-│  → struct     file_get_sd::file         [moved]
-│    moved from file_set_sd@L466
-│  → struct     file_get_sd::file         [moved]
-│    moved from file_set_sd@L466
-│  → struct     file_get_sd::stat         [moved]
-│    moved from file_set_sd@L466
-│  → struct     file_get_sd::security_descriptor [moved]
-│    moved from file_get_sd@L356
-│  → struct     sd_to_mode::ace           [moved]
-│    moved from mode_to_sd
-│  → struct     sd_to_mode::ace           [moved]
-│    moved from mode_to_sd
-│  → struct     file_set_sd::file         [moved]
-│    moved from file_get_sd@L356
-│  → struct     file_set_sd::file         [moved]
-│    moved from file_get_sd@L356
-│  → struct     file_set_sd::sid          [moved]
-│    moved from create_file@L194
-│  → struct     file_set_sd::stat         [moved]
-│    moved from file_get_sd@L356
-│  → struct     file_open_file::file      [moved]
-│    moved from file_get_fd@L271
-│  → struct     file_open_file::file      [moved]
-│    moved from file_get_fd@L271
-│  → struct     file_open_file::object    [moved]
-│    moved from create_file@L608
-│  → struct     file_get_kernel_obj_list::file [moved]
-│    moved from file_get_fd_type@L262
-│  → struct     file_get_kernel_obj_list::file [moved]
-│    moved from file_dump@L255
-│  → struct     file_destroy::file        [moved]
-│    moved from file_dump@L255
-│  → struct     file_destroy::object -> file [moved+cosmetic]
-│    moved from create_file@L194
-│  → struct     create_file::object       [moved]
-│    moved from file_open_file@L525
-│  → struct     create_file::fd           [moved]
-│    moved from create_file@L194
-│  → struct     create_file::object_params [moved]
-│    moved from create_file@L608
-│  → struct     create_file::dir          [moved]
-│    moved from create_file@L608
-│  → struct     create_file::object       [moved]
-│    moved from create_file@L194
-│
-└───────────────────────────────────────────────────────
-
-Summary: 2 added, 2 modified, 34 moved across 1 file
-Analyzed 88 entities, 50 unchanged filtered out
+diff --git a/dlls/ntdll/unix/file.c b/dlls/ntdll/unix/file.c
+index d99a9a1..3265f39 100644
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -4861,6 +4861,61 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
+             info->EffectiveAccess = FILE_ALL_ACCESS; /* FIXME */
+         }
+         break;
++    case FilePipeInformation:
++    case FilePipeLocalInformation:
++        /* Only a Unix pipe or socket that was given to us as a handle gets here (the stdout of
++         * "wine foo.exe | cat"); a pipe made in Wine has no Unix fd and is answered by the server.
++         * It is a connected, blocking byte pipe, and we hold the client end. */
++        if (fstat( fd, &st ) == -1) status = errno_to_status( errno );
++        else if (!S_ISFIFO(st.st_mode) && !S_ISSOCK(st.st_mode))
++        {
++            FIXME("Unsupported class (%d)\n", class);
++            status = STATUS_NOT_IMPLEMENTED;
++        }
++        else if (class == FilePipeInformation)
++        {
++            FILE_PIPE_INFORMATION *info = ptr;
++
++            info->ReadMode       = FILE_PIPE_BYTE_STREAM_MODE;
++            info->CompletionMode = FILE_PIPE_QUEUE_OPERATION;
++        }
++        else
++        {
++            FILE_PIPE_LOCAL_INFORMATION *info = ptr;
++            int size = 0, avail = 0, flags = fcntl( fd, F_GETFL );
++
++#ifdef F_GETPIPE_SZ
++            if (S_ISFIFO(st.st_mode)) size = fcntl( fd, F_GETPIPE_SZ );
++#endif
++            if (size <= 0) size = 65536;
++#ifdef FIONREAD
++            if (ioctl( fd, FIONREAD, &avail ) == -1 || avail < 0) avail = 0;
++#endif
++            if (avail > size) avail = size;
++            memset( info, 0, sizeof(*info) );
++            info->NamedPipeType = FILE_PIPE_TYPE_BYTE;
++            /* the direction is the server's: what we read, it sends */
++            if (S_ISSOCK(st.st_mode) || flags == -1 || (flags & O_ACCMODE) == O_RDWR)
++                info->NamedPipeConfiguration = FILE_PIPE_FULL_DUPLEX;
++            else if ((flags & O_ACCMODE) == O_RDONLY)
++                info->NamedPipeConfiguration = FILE_PIPE_OUTBOUND;
++            else
++                info->NamedPipeConfiguration = FILE_PIPE_INBOUND;
++            info->MaximumInstances    = 1;
++            info->CurrentInstances    = 1;
++            info->InboundQuota        = size;
++            info->OutboundQuota       = size;
++            if (S_ISFIFO(st.st_mode) && (flags & O_ACCMODE) == O_WRONLY)
++                info->WriteQuotaAvailable = size - avail;  /* what the reader has not taken yet */
++            else
++            {
++                info->ReadDataAvailable   = avail;
++                info->WriteQuotaAvailable = size;
++            }
++            info->NamedPipeState = FILE_PIPE_CONNECTED_STATE;
++            info->NamedPipeEnd   = FILE_PIPE_CLIENT_END;
++        }
++        break;
+     default:
+         FIXME("Unsupported class (%d)\n", class);
+         status = STATUS_NOT_IMPLEMENTED;
+diff --git a/server/file.c b/server/file.c
+index 6748ddf..643dd7e 100644
+--- a/server/file.c
++++ b/server/file.c
+@@ -84,6 +84,7 @@ static struct list *file_get_kernel_obj_list( struct object *obj );
+ static void file_destroy( struct object *obj );
+ 
+ static enum server_fd_type file_get_fd_type( struct fd *fd );
++static void file_set_file_info( struct fd *fd, struct async *async, unsigned int info_class );
+ 
+ static const struct object_ops file_ops =
+ {
+@@ -105,7 +106,7 @@ static const struct fd_ops file_fd_ops =
+ {
+     .get_fd_type   = file_get_fd_type,
+     .get_file_info = default_fd_get_file_info,
+-    .set_file_info = default_fd_set_file_info,
++    .set_file_info = file_set_file_info,
+     .ioctl         = default_fd_ioctl,
+     .queue_async   = default_fd_queue_async,
+ };
+@@ -268,6 +269,30 @@ static enum server_fd_type file_get_fd_type( struct fd *fd )
+     return FD_TYPE_CHAR;
+ }
+ 
++static void file_set_file_info( struct fd *fd, struct async *async, unsigned int info_class )
++{
++    struct file *file = get_fd_user( fd );
++
++    /* A Unix pipe or socket that was given to us as a handle (the stdout of "wine foo.exe | cat") is a
++     * blocking byte pipe. Asking for exactly that has to succeed: programs ask it of every pipe they are
++     * handed (SetNamedPipeHandleState in libuv) and give up when the answer is "not implemented". */
++    if (info_class == FilePipeInformation && (S_ISFIFO(file->mode) || S_ISSOCK(file->mode)))
++    {
++        const FILE_PIPE_INFORMATION *info = get_req_data();
++
++        if (get_req_data_size() < sizeof(*info))
++            set_error( STATUS_INFO_LENGTH_MISMATCH );
++        else if ((info->CompletionMode | info->ReadMode) & ~1)
++            set_error( STATUS_INVALID_PARAMETER );
++        else if (info->ReadMode != FILE_PIPE_BYTE_STREAM_MODE)
++            set_error( STATUS_INVALID_PARAMETER );  /* as for a byte pipe */
++        else if (info->CompletionMode != FILE_PIPE_QUEUE_OPERATION)
++            set_error( STATUS_NOT_SUPPORTED );
++        return;
++    }
++    default_fd_set_file_info( fd, async, info_class );
++}
++
+ static struct fd *file_get_fd( struct object *obj )
+ {
+     struct file *file = (struct file *)obj;
