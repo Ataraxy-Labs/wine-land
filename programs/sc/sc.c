@@ -213,8 +213,10 @@ static void usage( void )
 
 static const WCHAR *service_type_string( DWORD type )
 {
-    switch (type)
+    switch (type & ~SERVICE_INTERACTIVE_PROCESS)
     {
+        case SERVICE_KERNEL_DRIVER: return L"KERNEL_DRIVER";
+        case SERVICE_FILE_SYSTEM_DRIVER: return L"FILE_SYSTEM_DRIVER";
         case SERVICE_WIN32_OWN_PROCESS: return L"WIN32_OWN_PROCESS";
         case SERVICE_WIN32_SHARE_PROCESS: return L"WIN32_SHARE_PROCESS";
         case SERVICE_WIN32: return L"WIN32";
@@ -231,33 +233,50 @@ static const WCHAR *service_state_string( DWORD state )
     return L"";
 }
 
-static DWORD query_service( SC_HANDLE manager, const WCHAR *name )
+static const WCHAR *service_start_string( DWORD start )
+{
+    static const WCHAR * const start_str[] = { L"BOOT_START", L"SYSTEM_START", L"AUTO_START",
+        L"DEMAND_START", L"DISABLED" };
+
+    if (start < ARRAY_SIZE( start_str )) return start_str[ start ];
+    return L"";
+}
+
+static void print_status( const WCHAR *name, const WCHAR *displayname,
+                          const SERVICE_STATUS_PROCESS *status, BOOL ex )
+{
+    printf( "\nSERVICE_NAME: %ls\n", name );
+    if (displayname) printf( "DISPLAY_NAME: %ls\n", displayname );
+    printf( "        TYPE               : %lx  %ls\n"
+            "        STATE              : %lx  %ls\n"
+            "        WIN32_EXIT_CODE    : %lu  (0x%lx)\n"
+            "        SERVICE_EXIT_CODE  : %lu  (0x%lx)\n"
+            "        CHECKPOINT         : 0x%lx\n"
+            "        WAIT_HINT          : 0x%lx\n",
+            status->dwServiceType, service_type_string( status->dwServiceType ),
+            status->dwCurrentState, service_state_string( status->dwCurrentState ),
+            status->dwWin32ExitCode, status->dwWin32ExitCode,
+            status->dwServiceSpecificExitCode, status->dwServiceSpecificExitCode,
+            status->dwCheckPoint, status->dwWaitHint );
+    if (ex) printf( "        PID                : %lu\n"
+                    "        FLAGS              : \n", status->dwProcessId );
+}
+
+static DWORD query_service( SC_HANDLE manager, const WCHAR *name, BOOL ex )
 {
     SC_HANDLE service;
-    SERVICE_STATUS status;
-    DWORD ret = ERROR_SUCCESS;
+    SERVICE_STATUS_PROCESS status;
+    DWORD size, ret = ERROR_SUCCESS;
 
     service = OpenServiceW( manager, name, SERVICE_QUERY_STATUS );
     if (service)
     {
-        if (!QueryServiceStatus( service, &status ))
+        if (!QueryServiceStatusEx( service, SC_STATUS_PROCESS_INFO, (BYTE *)&status, sizeof(status), &size ))
         {
             ret = GetLastError();
             WINE_ERR("failed to query service status %lu\n", ret);
         }
-        else
-            printf( "SERVICE_NAME: %ls\n"
-                    "        TYPE               : %lx  %ls\n"
-                    "        STATE              : %lx  %ls\n"
-                    "        WIN32_EXIT_CODE    : %lu  (0x%lx)\n"
-                    "        SERVICE_EXIT_CODE  : %lu  (0x%lx)\n"
-                    "        CHECKPOINT         : 0x%lx\n"
-                    "        WAIT_HINT          : 0x%lx\n",
-                    name, status.dwServiceType, service_type_string( status.dwServiceType ),
-                    status.dwCurrentState, service_state_string( status.dwCurrentState ),
-                    status.dwWin32ExitCode, status.dwWin32ExitCode,
-                    status.dwServiceSpecificExitCode, status.dwServiceSpecificExitCode,
-                    status.dwCheckPoint, status.dwWaitHint );
+        else print_status( name, NULL, &status, ex );
         CloseServiceHandle( service );
     }
     else
@@ -269,12 +288,56 @@ static DWORD query_service( SC_HANDLE manager, const WCHAR *name )
     return ret;
 }
 
+static DWORD query_config( SC_HANDLE manager, const WCHAR *name )
+{
+    SC_HANDLE service;
+    QUERY_SERVICE_CONFIGW *config;
+    DWORD size = 0, ret = ERROR_SUCCESS;
+
+    service = OpenServiceW( manager, name, SERVICE_QUERY_CONFIG );
+    if (!service)
+    {
+        ret = GetLastError();
+        WINE_ERR("failed to open service %lu\n", ret);
+        return ret;
+    }
+
+    QueryServiceConfigW( service, NULL, 0, &size );
+    if (!(config = malloc( size ))) ret = ERROR_OUTOFMEMORY;
+    else if (!QueryServiceConfigW( service, config, size, &size ))
+    {
+        ret = GetLastError();
+        WINE_ERR("failed to query service config %lu\n", ret);
+    }
+    else
+        printf( "[SC] QueryServiceConfig SUCCESS\n"
+                "\nSERVICE_NAME: %ls\n"
+                "        TYPE               : %lx  %ls\n"
+                "        START_TYPE         : %lx   %ls\n"
+                "        ERROR_CONTROL      : %lx\n"
+                "        BINARY_PATH_NAME   : %ls\n"
+                "        LOAD_ORDER_GROUP   : %ls\n"
+                "        TAG                : %lu\n"
+                "        DISPLAY_NAME       : %ls\n"
+                "        SERVICE_START_NAME : %ls\n",
+                name, config->dwServiceType, service_type_string( config->dwServiceType ),
+                config->dwStartType, service_start_string( config->dwStartType ),
+                config->dwErrorControl,
+                config->lpBinaryPathName ? config->lpBinaryPathName : L"",
+                config->lpLoadOrderGroup ? config->lpLoadOrderGroup : L"", config->dwTagId,
+                config->lpDisplayName ? config->lpDisplayName : L"",
+                config->lpServiceStartName ? config->lpServiceStartName : L"" );
+    free( config );
+    CloseServiceHandle( service );
+    return ret;
+}
+
 /* "sc query" with no service name lists the services, as it does on Windows: those of type= (service, driver, all)
  * in state= (active, inactive, all), which default to the running Win32 services. */
-static DWORD enum_services( SC_HANDLE manager, int argc, const WCHAR *argv[] )
+static DWORD enum_services( SC_HANDLE manager, int argc, const WCHAR *argv[], BOOL ex )
 {
-    DWORD type = SERVICE_WIN32, state = SERVICE_ACTIVE, needed = 0, count = 0, resume = 0, i, ret = ERROR_SUCCESS;
-    ENUM_SERVICE_STATUS_PROCESSW *list;
+    DWORD type = SERVICE_WIN32, state = SERVICE_ACTIVE, size = 0, needed, count, resume, i, ret;
+    ENUM_SERVICE_STATUS_PROCESSW *list = NULL;
     int a;
 
     for (a = 2; a + 1 < argc; a += 2)
@@ -296,35 +359,24 @@ static DWORD enum_services( SC_HANDLE manager, int argc, const WCHAR *argv[] )
         else return ERROR_INVALID_COMMAND_LINE;
     }
 
-    EnumServicesStatusExW( manager, SC_ENUM_PROCESS_INFO, type, state, NULL, 0, &needed, &count, &resume, NULL );
-    if (!needed) return ERROR_SUCCESS;
-    if (!(list = malloc( needed ))) return ERROR_OUTOFMEMORY;
-    resume = 0;
-    if (!EnumServicesStatusExW( manager, SC_ENUM_PROCESS_INFO, type, state, (BYTE *)list, needed, &needed, &count, &resume, NULL ))
+    for (;;)
     {
+        needed = count = resume = 0;
+        if (EnumServicesStatusExW( manager, SC_ENUM_PROCESS_INFO, type, state, (BYTE *)list, size,
+                                   &needed, &count, &resume, NULL )) break;
         ret = GetLastError();
-        WINE_ERR("failed to list the services %lu\n", ret);
+        if (ret != ERROR_MORE_DATA || needed <= size)
+        {
+            WINE_ERR("failed to list the services %lu\n", ret);
+            free( list );
+            return ret;
+        }
         free( list );
-        return ret;
+        size = needed;
+        if (!(list = malloc( size ))) return ERROR_OUTOFMEMORY;
     }
     for (i = 0; i < count; i++)
-    {
-        const SERVICE_STATUS_PROCESS *s = &list[i].ServiceStatusProcess;
-        printf( "\nSERVICE_NAME: %ls\n"
-                "DISPLAY_NAME: %ls\n"
-                "        TYPE               : %lx  %ls\n"
-                "        STATE              : %lx  %ls\n"
-                "        WIN32_EXIT_CODE    : %lu  (0x%lx)\n"
-                "        SERVICE_EXIT_CODE  : %lu  (0x%lx)\n"
-                "        CHECKPOINT         : 0x%lx\n"
-                "        WAIT_HINT          : 0x%lx\n",
-                list[i].lpServiceName, list[i].lpDisplayName,
-                s->dwServiceType, service_type_string( s->dwServiceType ),
-                s->dwCurrentState, service_state_string( s->dwCurrentState ),
-                s->dwWin32ExitCode, s->dwWin32ExitCode,
-                s->dwServiceSpecificExitCode, s->dwServiceSpecificExitCode,
-                s->dwCheckPoint, s->dwWaitHint );
-    }
+        print_status( list[i].lpServiceName, list[i].lpDisplayName, &list[i].ServiceStatusProcess, ex );
     free( list );
     return ERROR_SUCCESS;
 }
@@ -334,8 +386,12 @@ int __cdecl wmain( int argc, const WCHAR *argv[] )
     SC_HANDLE manager, service;
     SERVICE_STATUS status;
     DWORD ret = ERROR_SUCCESS;
-    /* "sc query", alone or followed by type= and state=, names no service */
-    BOOL lists = argc >= 2 && !wcsicmp( argv[1], L"query" ) && (argc == 2 || (wcslen( argv[2] ) && argv[2][wcslen( argv[2] ) - 1] == '='));
+    BOOL ex, lists;
+
+    /* "sc query" and "sc queryex", alone or followed by type= and state=, name no service */
+    ex = argc >= 2 && !wcsicmp( argv[1], L"queryex" );
+    lists = argc >= 2 && (ex || !wcsicmp( argv[1], L"query" )) &&
+            (argc == 2 || (argv[2][0] && argv[2][wcslen( argv[2] ) - 1] == '='));
 
     if (argc < 3 && !lists) usage();
 
@@ -456,7 +512,7 @@ int __cdecl wmain( int argc, const WCHAR *argv[] )
                 WINE_ERR("failed to start service %lu\n", ret);
             }
             else
-                ret = query_service( manager, argv[2] );
+                ret = query_service( manager, argv[2], FALSE );
             CloseServiceHandle( service );
         }
         else
@@ -476,7 +532,7 @@ int __cdecl wmain( int argc, const WCHAR *argv[] )
                 WINE_ERR("failed to stop service %lu\n", ret);
             }
             else
-                ret = query_service( manager, argv[2] );
+                ret = query_service( manager, argv[2], FALSE );
             CloseServiceHandle( service );
         }
         else
@@ -487,11 +543,15 @@ int __cdecl wmain( int argc, const WCHAR *argv[] )
     }
     else if (lists)
     {
-        ret = enum_services( manager, argc, argv );
+        ret = enum_services( manager, argc, argv, ex );
     }
-    else if (!wcsicmp( argv[1], L"query" ))
+    else if (ex || !wcsicmp( argv[1], L"query" ))
     {
-        ret = query_service( manager, argv[2] );
+        ret = query_service( manager, argv[2], ex );
+    }
+    else if (!wcsicmp( argv[1], L"qc" ))
+    {
+        ret = query_config( manager, argv[2] );
     }
     else if (!wcsicmp( argv[1], L"sdset" ))
     {
