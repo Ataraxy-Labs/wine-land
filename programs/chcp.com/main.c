@@ -94,7 +94,11 @@ int __cdecl wmain(int argc, WCHAR *argv[])
 
     if (argc == 1)
     {
-        output_message(STRING_ACTIVE_CODE_PAGE, GetConsoleCP());
+        UINT codepage = GetConsoleCP();
+
+        /* Without a console, report the code page a new console would start with. */
+        if (!codepage) codepage = GetOEMCP();
+        output_message(STRING_ACTIVE_CODE_PAGE, codepage);
         return 0;
     }
     else if (argc == 2)
@@ -109,6 +113,12 @@ int __cdecl wmain(int argc, WCHAR *argv[])
 
         codepage = _wtoi(argv[1]);
         success = SetConsoleCP(codepage) && SetConsoleOutputCP(codepage);
+
+        /* Without a console (e.g. started from a shell with no window) there
+         * is nothing to set, so a valid code page is not an error.
+         */
+        if (!success && !GetConsoleCP() && IsValidCodePage(codepage))
+            success = TRUE;
 
         if (success)
             output_message(STRING_ACTIVE_CODE_PAGE, codepage);
