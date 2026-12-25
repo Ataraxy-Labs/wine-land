@@ -31,20 +31,26 @@
  * we say so on stderr and behave as the old stub did (return 0).
  *
  * How it is started: Wine can start a Unix program from CreateProcess, but
- * gives back no process handle, so we cannot wait for it or read its exit
- * code directly. We start /bin/sh instead, which runs pwsh and writes its
- * own pid and then pwsh's exit code to a file that we watch.
+ * gives back no process handle, hands it only stdin and stdout, only when
+ * they are Unix files, and gives it the Unix environment of the Wine session.
+ * So we start /bin/sh with a small script, which
+ *  - sets the variables of our Windows environment (all but PATH, HOME, PWD,
+ *    TEMP, TMP, TMPDIR and XDG_*, which mean something else on Unix);
+ *  - writes its pid, runs pwsh, and writes pwsh's exit code to a file that we
+ *    watch, since there is nothing to wait on;
+ *  - sends stdout to a file that we copy to our stdout as it grows, when our
+ *    stdout is a Wine pipe (for /f, a | b); stderr goes the same way, or to
+ *    stdout when both are the same object (2>&1);
+ *  - reads stdin from a file that we fill from our stdin first, when that is
+ *    a Wine pipe and an argument is "-" (-Command -). Otherwise a Wine pipe
+ *    on stdin is not read and the script sees an empty stdin.
  *
  * Arguments are passed on as they are, except:
  *  - the path after -File is turned into a Unix path;
  *  - -WindowStyle <x>, -Sta and -Mta are dropped (pwsh refuses them on Unix).
  * Paths inside a -Command string or in script arguments are not converted.
  *
- * Standard input and output are the caller's. Standard error is the caller's
- * standard output when both are the same object (2>&1), else it is the Unix
- * stderr of the Wine session; a separate 2>file is not honoured. The script
- * sees the Unix environment of the Wine session, not variables set later
- * inside Wine. Exit codes come back modulo 256, as on any Unix.
+ * Exit codes come back modulo 256, as on any Unix.
  */
 
 #include <ctype.h>
@@ -157,39 +163,166 @@ static int read_status( const WCHAR *file, unsigned int *pid, char result[16] )
     return max( count, 0 );
 }
 
+static BOOL create_temp_file( WCHAR path[MAX_PATH] )
+{
+    WCHAR dir[MAX_PATH];
+
+    return GetTempPathW( ARRAY_SIZE(dir), dir ) && GetTempFileNameW( dir, L"psh", 0, path );
+}
+
+static BOOL is_wine_pipe( HANDLE handle )
+{
+    DWORD flags;
+
+    return GetNamedPipeInfo( handle, &flags, NULL, NULL, NULL );
+}
+
+/* write our environment as a shell script */
+static void write_environment( const WCHAR *file )
+{
+    static const WCHAR * const skip[] = { L"PATH", L"HOME", L"PWD", L"TEMP", L"TMP", L"TMPDIR" };
+    WCHAR *env = GetEnvironmentStringsW(), *var, *next, *p;
+    FILE *f = _wfopen( file, L"wb" );
+    unsigned int i;
+    char *value;
+    int len;
+
+    for (var = env; f && *var; var = next)
+    {
+        next = var + wcslen( var ) + 1;
+        for (p = var; *p && *p != '='; p++)
+            if (!(*p == '_' || (*p < 128 && (isalpha( *p ) || (p > var && isdigit( *p )))))) break;
+        if (*p != '=' || p == var || !wcsnicmp( var, L"XDG_", 4 )) continue;
+        *p = 0;
+        for (i = 0; i < ARRAY_SIZE(skip); i++) if (!wcsicmp( var, skip[i] )) break;
+        if (i < ARRAY_SIZE(skip)) continue;
+
+        len = WideCharToMultiByte( CP_UNIXCP, 0, p + 1, -1, NULL, 0, NULL, NULL );
+        value = malloc( len );
+        WideCharToMultiByte( CP_UNIXCP, 0, p + 1, -1, value, len, NULL, NULL );
+        fprintf( f, "export %ls='", var );
+        for (i = 0; value[i]; i++)
+        {
+            if (value[i] == '\'') fputs( "'\\''", f );
+            else fputc( value[i], f );
+        }
+        fputs( "'\n", f );
+        free( value );
+    }
+    if (f) fclose( f );
+    FreeEnvironmentStringsW( env );
+}
+
+/* a file that the Unix side writes and that we copy to one of our handles */
+struct relay
+{
+    WCHAR  path[MAX_PATH];
+    HANDLE file;
+    HANDLE dest;
+};
+
+static void relay_output( struct relay *relay )
+{
+    char buffer[4096];
+    DWORD size, written;
+
+    if (!relay->file) return;
+    while (ReadFile( relay->file, buffer, sizeof(buffer), &size, NULL ) && size)
+        WriteFile( relay->dest, buffer, size, &written, NULL );
+}
+
+/* add the Unix name of a new temporary file to the command line */
+static void append_temp_file( WCHAR path[MAX_PATH] )
+{
+    WCHAR *unix_name = NULL;
+
+    if (create_temp_file( path )) unix_name = get_unix_path( path );
+    else path[0] = 0;
+    append_arg( unix_name ? unix_name : L"" );
+    free( unix_name );
+}
+
+static void append_relay( struct relay *relay, HANDLE dest )
+{
+    append_temp_file( relay->path );
+    relay->dest = dest;
+    relay->file = CreateFileW( relay->path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                               NULL, OPEN_EXISTING, 0, 0 );
+    if (relay->file == INVALID_HANDLE_VALUE) relay->file = 0;
+}
+
+static void close_relay( struct relay *relay )
+{
+    relay_output( relay );
+    if (relay->file) CloseHandle( relay->file );
+    if (relay->path[0]) DeleteFileW( relay->path );
+}
+
 /* returns FALSE if there is no PowerShell on the host */
 static BOOL run_host_pwsh( int argc, WCHAR *argv[], int *exit_code )
 {
-    WCHAR temp_dir[MAX_PATH], status_file[MAX_PATH], script[256], proc[64], *unix_name;
+    /* $0 is the status file, $1 to $3 are files for stdin, stdout and stderr or empty, the rest is the command */
+    static const WCHAR script[] =
+        L". \"$0\"; echo $$ >\"$0\"; in=$1 out=$2 err=$3; shift 3; "
+        L"if ! command -v \"$1\" >/dev/null 2>&1; then echo none >>\"$0\"; exit; fi; "
+        L"if [ -n \"$in\" ]; then exec <\"$in\"; fi; "
+        L"if [ -n \"$out\" ]; then exec >\"$out\"; fi; "
+        L"case $err in -) exec 2>&1;; ?*) exec 2>\"$err\";; esac; "
+        /* without a terminal to read from, keep pwsh from writing terminal set-up sequences */
+        L"if ! [ -t 0 ]; then export TERM=dumb; fi; "
+        L"\"$@\"; echo $? >>\"$0\"";
+    WCHAR status_file[MAX_PATH], stdin_file[MAX_PATH] = L"", proc[64], *unix_name;
+    struct relay out = {{0}}, err = {{0}};
     STARTUPINFOW si = { sizeof(si) };
     PROCESS_INFORMATION pi;
-    BOOL ret = FALSE, check_pid, dead = FALSE;
-    unsigned int pid;
+    BOOL ret = FALSE, check_pid, dead = FALSE, read_stdin = FALSE;
+    unsigned int pid = 0;
     char result[16];
     int i, count;
 
-    if (!GetTempPathW( ARRAY_SIZE(temp_dir), temp_dir ) ||
-        !GetTempFileNameW( temp_dir, L"psh", 0, status_file ))
-        return FALSE;
+    if (!create_temp_file( status_file )) return FALSE;
     if (!(unix_name = get_unix_path( status_file ))) goto done;
+    write_environment( status_file );
 
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdInput = GetStdHandle( STD_INPUT_HANDLE );
     si.hStdOutput = GetStdHandle( STD_OUTPUT_HANDLE );
     si.hStdError = GetStdHandle( STD_ERROR_HANDLE );
 
-    /* a Unix child only gets our stdin and stdout, so the shell has to make stderr follow stdout */
-    swprintf( script, ARRAY_SIZE(script),
-              L"echo $$ >\"$0\"; if command -v \"$1\" >/dev/null 2>&1; then \"$@\"%s; echo $? >>\"$0\"; "
-              L"else echo none >>\"$0\"; fi",
-              NtCompareObjects( si.hStdOutput, si.hStdError ) ? L"" : L" 2>&1" );
+    for (i = 1; i < argc && !is_option( argv[i], L"file" ); i++)
+        if (!wcscmp( argv[i], L"-" )) read_stdin = TRUE;
+    if (i < argc - 1 && !wcscmp( argv[i + 1], L"-" )) read_stdin = TRUE;
 
     append_arg( L"sh" );
     append_arg( L"-c" );
     append_arg( script );
     append_arg( unix_name );
-    append_arg( find_host_pwsh() );
     free( unix_name );
+
+    if (read_stdin && is_wine_pipe( si.hStdInput ))
+    {
+        char buffer[4096];
+        DWORD size, written;
+        HANDLE file;
+
+        append_temp_file( stdin_file );
+        file = CreateFileW( stdin_file, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, 0 );
+        if (file != INVALID_HANDLE_VALUE)
+        {
+            while (ReadFile( si.hStdInput, buffer, sizeof(buffer), &size, NULL ) && size)
+                WriteFile( file, buffer, size, &written, NULL );
+            CloseHandle( file );
+        }
+    }
+    else append_arg( L"" );
+
+    if (is_wine_pipe( si.hStdOutput )) append_relay( &out, si.hStdOutput );
+    else append_arg( L"" );
+
+    if (!NtCompareObjects( si.hStdOutput, si.hStdError )) append_arg( L"-" );
+    else append_relay( &err, si.hStdError );
+
+    append_arg( find_host_pwsh() );
     for (i = 1; i < argc; i++)
     {
         if (is_option( argv[i], L"sta" ) || is_option( argv[i], L"mta" )) continue;
@@ -202,7 +335,7 @@ static BOOL run_host_pwsh( int argc, WCHAR *argv[], int *exit_code )
         if (is_option( argv[i], L"file" ) && i < argc - 1)
         {
             i++;
-            if (argv[i][0] != '/' && (unix_name = get_unix_path( argv[i] )))
+            if (argv[i][0] != '/' && wcscmp( argv[i], L"-" ) && (unix_name = get_unix_path( argv[i] )))
             {
                 append_arg( unix_name );
                 free( unix_name );
@@ -232,6 +365,8 @@ static BOOL run_host_pwsh( int argc, WCHAR *argv[], int *exit_code )
             strcpy( result, "1" );
             break;
         }
+        relay_output( &out );
+        relay_output( &err );
         swprintf( proc, ARRAY_SIZE(proc), L"/proc/%u", pid );
         if (count == 1 && check_pid && !unix_file_exists( proc )) dead = TRUE;
         else Sleep( 10 );
@@ -243,6 +378,9 @@ static BOOL run_host_pwsh( int argc, WCHAR *argv[], int *exit_code )
     }
 
 done:
+    close_relay( &out );
+    close_relay( &err );
+    if (stdin_file[0]) DeleteFileW( stdin_file );
     DeleteFileW( status_file );
     return ret;
 }
