@@ -41,6 +41,7 @@ must "hello.exe is a CLR assembly, not a native program" "$(ok is_clr hello.exe)
 if [ ! -d "${WINEPREFIX:-$HOME/.wine}/drive_c/windows/mono" ]; then
   out=$(timeout 60 wine hello.exe 2>&1 | tr -d '\r'); rc=${PIPESTATUS[0]}
   say "INFO before setup-mono: wine hello.exe -> rc=$rc, $(echo "$out" | grep -c '^CLR=') CLR lines, said: $(echo "$out" | head -2 | tr '\n' ' ' | cut -c1-120)"
+  say "INFO wine works at all: $(wine --version) cmd says '$(wine cmd /c echo hi 2>&1 | tr -d '\r')' winepath says '$(winepath -w "$work" 2>&1 | tr -d '\r')' TMPDIR=$work"
 fi
 
 # 2. wine-mono
@@ -48,6 +49,7 @@ out=$(bash "$setup" 2>&1); rc=$?; echo "$out"
 say "INFO $(echo "$out" | grep '^setup-mono: .*sha256' | tail -1)"
 say "INFO $(echo "$out" | tail -1)"
 must "setup-mono.sh installs wine-mono" "$([ $rc -eq 0 ] && echo ok)"
+[ $rc -eq 0 ] || { lines+=("$(echo "$out" | cut -c1-300)"); finish; }
 say "INFO uninstaller --list: $(wine uninstaller --list 2>/dev/null | tr -d '\r' | grep -i mono | tr '\n' ';')"
 t=$(date +%s.%N); out=$(bash "$setup" 2>&1); rc=$?
 must "setup-mono.sh a second time does nothing ($(awk -v a="$t" -v b="$(date +%s.%N)" 'BEGIN{printf "%.2f", b-a}') s): $out" "$([ $rc -eq 0 ] && echo "$out" | grep -q 'nothing to do' && echo ok)"

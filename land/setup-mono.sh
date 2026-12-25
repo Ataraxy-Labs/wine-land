@@ -47,10 +47,20 @@ echo "setup-mono: $name sha256 $sha ok (${mb} MB, got in $dl s)"
 
 before=$(du -sk "$prefix" | cut -f1)
 t1=$(now)
-rc=0; wine msiexec /i "$(winepath -w "$msi" | tr -d '\r')" /qn || rc=$?
+log=$(mktemp -d)
+wmsi=$(winepath -w "$msi" | tr -d '\r')
+rc=0; WINEDEBUG=err+all,fixme-all wine msiexec /i "$wmsi" /qn /l*v "$(winepath -w "$log/msi.log" | tr -d '\r')" 2> "$log/wine.err" || rc=$?
 inst=$(since "$t1")
 timeout 60 wineserver -w || true   # let the prefix settle so its size on disk is the real one
-[ $rc -eq 0 ] || { echo "setup-mono: msiexec failed, rc=$rc"; exit 1; }
+if [ $rc -ne 0 ]; then
+  echo "setup-mono: msiexec /i $wmsi /qn failed, rc=$rc (msi errors come as the code modulo 256: 67 is 1603)"
+  df -h "$prefix" | tail -1
+  echo "-- wine said:"; tail -15 "$log/wine.err"
+  echo "-- msi log:"; iconv -f UTF-16 -t UTF-8 "$log/msi.log" 2>/dev/null | tr -d '\r' > "$log/msi.txt" || tr -d '\0\r' < "$log/msi.log" > "$log/msi.txt"
+  grep -n -i -B3 -A2 -E 'return value 3|error|fail' "$log/msi.txt" | tail -40; tail -5 "$log/msi.txt"
+  exit 1
+fi
+rm -rf "$log"
 [ -d "$monodir" ] || { echo "setup-mono: $monodir is missing after the install"; exit 1; }
 listed || { echo "setup-mono: 'wine uninstaller --list' does not show Wine Mono after the install"; exit 1; }
 echo "$ver" > "$stamp"
