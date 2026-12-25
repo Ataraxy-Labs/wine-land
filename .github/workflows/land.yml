@@ -46,3 +46,9 @@ jobs:
           cmp "$d/sc.exe" land/out/x86_64-windows/sc.exe && echo "sc.exe in $d is ours"
       - name: Test them over the stock build
         run: bash land/test.sh
+      - name: Pack the kit
+        run: bash land/kit.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: land-wine-kit
+          path: land/kit-out/land-wine-kit.tar.gz
