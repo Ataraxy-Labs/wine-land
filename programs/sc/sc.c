@@ -361,15 +361,10 @@ static DWORD enum_services( SC_HANDLE manager, int argc, const WCHAR *argv[], BO
 
     for (;;)
     {
-        BOOL ok;
         needed = count = resume = 0;
-        SetLastError( 0xdeadbeef );
-        ok = EnumServicesStatusExW( manager, SC_ENUM_PROCESS_INFO, type, state, (BYTE *)list, size,
-                                    &needed, &count, &resume, NULL );
+        if (EnumServicesStatusExW( manager, SC_ENUM_PROCESS_INFO, type, state, (BYTE *)list, size,
+                                   &needed, &count, &resume, NULL )) break;
         ret = GetLastError();
-        fprintf( stderr, "DIAG enum type=%lx state=%lx size=%lu -> ok=%d err=%lu needed=%lu count=%lu resume=%lu\n",
-                 type, state, size, ok, ret, needed, count, resume );
-        if (ok) break;
         if (ret != ERROR_MORE_DATA || needed <= size)
         {
             WINE_ERR("failed to list the services %lu\n", ret);
