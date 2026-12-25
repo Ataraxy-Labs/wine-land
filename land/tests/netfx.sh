@@ -45,7 +45,12 @@ if [ ! -d "${WINEPREFIX:-$HOME/.wine}/drive_c/windows/mono" ]; then
 fi
 
 # 2. wine-mono
+probe() { f="$1/.probe$$"; : > "$f" 2>/dev/null || { echo "$1:unwritable"; return; }; x=no; l=no
+  python3 -c 'import os,sys; os.setxattr(sys.argv[1], "user.land", b"1")' "$f" 2>/dev/null && x=yes; ln "$f" "$f.2" 2>/dev/null && l=yes; rm -f "$f" "$f.2"
+  echo "$1($(df --output=fstype "$1" | tail -1)):xattr=$x,link=$l"; }
+say "INFO kernel $(uname -r); $(probe "${WINEPREFIX:-$HOME/.wine}/drive_c/windows") $(probe /opt/wine-rw) $(probe "$HOME") $(probe /tmp)"
 out=$(bash "$setup" 2>&1); rc=$?; echo "$out"
+say "INFO $(echo "$out" | grep 'symlink to' | tail -1)"
 say "INFO $(echo "$out" | grep '^setup-mono: .*sha256' | tail -1)"
 say "INFO $(echo "$out" | tail -1)"
 must "setup-mono.sh installs wine-mono" "$([ $rc -eq 0 ] && echo ok)"

@@ -45,7 +45,26 @@ dl=$(since "$t0")
 mb=$(( $(wc -c < "$msi") / 1048576 ))
 echo "setup-mono: $name sha256 $sha ok (${mb} MB, got in $dl s)"
 
-before=$(du -sk "$prefix" | cut -f1)
+# The MSI's last step (CREATELINKS) makes Windows symlinks, which Wine keeps in a "user." extended attribute, and hard
+# links. A prefix on a filesystem that cannot do both (an overlay over tmpfs on some kernels) fails there with 1603.
+# Then windows\mono is put in a directory next to the prefix that can, and the prefix gets a symlink to it.
+can_link() {   # can_link DIR: user xattrs and hard links both work in DIR
+  local f="$1/.land-probe-$$" r=0
+  : > "$f" || return 1
+  ln "$f" "$f.2" 2>/dev/null || r=1
+  if command -v python3 >/dev/null; then python3 -c 'import os,sys; os.setxattr(sys.argv[1], "user.land", b"1")' "$f" 2>/dev/null || r=1
+  elif command -v setfattr >/dev/null; then setfattr -n user.land -v 1 "$f" 2>/dev/null || r=1; fi
+  rm -f "$f" "$f.2"; return $r
+}
+store="${SETUP_MONO_STORE:-$prefix-mono}"
+if [ ! -e "$prefix/drive_c/windows/mono" ] && ! can_link "$prefix/drive_c/windows"; then
+  mkdir -p "$store"
+  can_link "$store" || { echo "setup-mono: neither $prefix nor $store can hold user xattrs and hard links; set SETUP_MONO_STORE to a directory that can"; exit 1; }
+  ln -s "$store" "$prefix/drive_c/windows/mono"
+  echo "setup-mono: $prefix cannot hold user xattrs or hard links ($(df --output=fstype "$prefix" 2>/dev/null | tail -1)), so windows/mono is a symlink to $store ($(df --output=fstype "$store" 2>/dev/null | tail -1))"
+fi
+size() { du -skc "$prefix" "$store" 2>/dev/null | tail -1 | cut -f1; }
+before=$(size)
 t1=$(now)
 log=$(mktemp -d)
 wmsi=$(winepath -w "$msi" | tr -d '\r')
@@ -64,5 +83,5 @@ rm -rf "$log"
 [ -d "$monodir" ] || { echo "setup-mono: $monodir is missing after the install"; exit 1; }
 listed || { echo "setup-mono: 'wine uninstaller --list' does not show Wine Mono after the install"; exit 1; }
 echo "$ver" > "$stamp"
-after=$(du -sk "$prefix" | cut -f1)
-echo "setup-mono: installed wine-mono $ver: msiexec took $inst s, download $dl s, total $(since "$t0") s, prefix grew by $(( (after - before) / 1024 )) MB"
+after=$(size)
+echo "setup-mono: installed wine-mono $ver: msiexec took $inst s, download $dl s, total $(since "$t0") s, prefix grew by $(( (after - before) / 1024 )) MB (windows/mono is $(du -skL "$prefix/drive_c/windows/mono" | cut -f1 | awk '{printf "%d", $1/1024}') MB)"
