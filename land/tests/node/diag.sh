@@ -1,5 +1,6 @@
-# DIAGNOSTIC, fails on purpose so land/test.sh prints it: what stock Wine tells a program about piped std handles,
-# and under which of them node.exe starts.
+# Run by hand from the top of the tree (bash land/tests/node/diag.sh), after land/build.sh. Not one of the tests.
+# Prints what Wine tells a program about each kind of standard handle, and under which of them node.exe starts
+# without land/bin/winenode. It is how the reason for land/stdiopipe was found.
 . land/tests/node/get-node.sh
 T=$(mktemp -d); here=$PWD
 x86_64-w64-mingw32-gcc -O2 -o "$T/probe.exe" land/tests/node/probe.c -lntdll || echo "probe build failed"
@@ -29,7 +30,3 @@ for v in v18.20.4 v22.11.0; do
   wine "$M" -p process.platform < /dev/null > "$T/o" 2> "$T/e"; row "in=null out=file err=file" $?
   wine "$M" -p process.platform < /dev/null 2> "$T/e" | cat > "$T/o"; row "in=null out=PIPE err=file" "${PIPESTATUS[0]}"
 done
-echo "--- land/tests/node.sh, line by line"
-bash land/tests/node.sh 2>&1
-echo "node.sh rc=$?"
-exit 1
