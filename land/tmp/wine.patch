@@ -1,0 +1,122 @@
+┌─ dlls/ntdll/unix/file.c ────────────────────────────
+│
+│  ∆ function   NtQueryInformationFile    [modified]
+│  → struct     server_open_file_object::async_irp [moved]
+│    moved from NtQueryVolumeInformationFile
+│  → struct     server_open_file_object::async_irp [moved]
+│    moved from NtQueryVolumeInformationFile
+│  → function   server_open_file_object::open_file_object [moved]
+│    moved from server_open_file_object@L5430
+│  → struct     server_read_file::async_irp [moved]
+│    moved from NtFlushBuffersFileEx
+│  → struct     server_read_file::async_irp [moved]
+│    moved from NtFlushBuffersFileEx
+│  → struct     server_write_file::async_irp [moved]
+│    moved from server_set_file_info@L6458
+│  → struct     server_write_file::async_irp [moved]
+│    moved from server_set_file_info@L6458
+│  → struct     server_set_file_info::async_irp [moved]
+│    moved from server_write_file
+│  → struct     server_set_file_info::async_irp [moved]
+│    moved from server_write_file
+│  → function   server_set_file_info::set_file_info [moved]
+│    moved from server_set_file_info@L6458
+│  → struct     NtFlushBuffersFileEx::async_irp [moved]
+│    moved from server_read_file
+│  → struct     NtFlushBuffersFileEx::async_irp [moved]
+│    moved from server_read_file
+│  → struct     NtQueryVolumeInformationFile::async_irp [moved]
+│    moved from server_open_file_object@L5430
+│  → struct     NtQueryVolumeInformationFile::async_irp [moved]
+│    moved from server_open_file_object@L5430
+│  → struct     NtQueryVolumeInformationFile::mountmgr_unix_drive [moved]
+│    moved from set_volume_label
+│  → struct     NtQueryVolumeInformationFile::mountmgr_unix_drive [moved]
+│    moved from set_volume_label
+│  → struct     set_volume_label::mountmgr_unix_drive [moved]
+│    moved from NtQueryVolumeInformationFile
+│  → struct     set_volume_label::mountmgr_unix_drive [moved]
+│    moved from NtQueryVolumeInformationFile
+│
+└───────────────────────────────────────────────────────
+
+Summary: 1 modified, 18 moved across 1 file
+Analyzed 391 entities, 372 unchanged filtered out
+┌─ server/file.c ─────────────────────────────────────
+│
+│  ⊕ function   file_set_file_info        [added]
+│  ∆ variable   file_fd_ops               [modified]
+│  → struct     create_file::object       [moved]
+│    moved from create_file@L608
+│  → struct     create_file::fd           [moved]
+│    moved from create_file@L608
+│  → struct     create_file::sid          [moved]
+│    moved from file_set_sd@L466
+│  → struct     file_dump::file           [moved]
+│    moved from file_destroy@L550
+│  → struct     file_dump::file           [moved]
+│    moved from file_destroy@L550
+│  → struct     file_get_fd_type::file    [moved]
+│    moved from file_get_kernel_obj_list@L544
+│  ⊕ function   file_set_file_info        [added]
+│  → struct     file_set_file_info::file  [moved]
+│    moved from file_get_kernel_obj_list@L544
+│  → struct     file_get_fd::file         [moved]
+│    moved from file_open_file@L525
+│  → struct     file_get_fd::file         [moved]
+│    moved from file_open_file@L525
+│  → struct     file_get_fd::fd           [moved]
+│    moved from file_get_fd@L271
+│  → struct     mode_to_sd::ace           [moved]
+│    moved from sd_to_mode
+│  → struct     mode_to_sd::ace           [moved]
+│    moved from sd_to_mode
+│  → struct     file_get_sd::file         [moved]
+│    moved from file_set_sd@L466
+│  → struct     file_get_sd::file         [moved]
+│    moved from file_set_sd@L466
+│  → struct     file_get_sd::stat         [moved]
+│    moved from file_set_sd@L466
+│  → struct     file_get_sd::security_descriptor [moved]
+│    moved from file_get_sd@L356
+│  → struct     sd_to_mode::ace           [moved]
+│    moved from mode_to_sd
+│  → struct     sd_to_mode::ace           [moved]
+│    moved from mode_to_sd
+│  → struct     file_set_sd::file         [moved]
+│    moved from file_get_sd@L356
+│  → struct     file_set_sd::file         [moved]
+│    moved from file_get_sd@L356
+│  → struct     file_set_sd::sid          [moved]
+│    moved from create_file@L194
+│  → struct     file_set_sd::stat         [moved]
+│    moved from file_get_sd@L356
+│  → struct     file_open_file::file      [moved]
+│    moved from file_get_fd@L271
+│  → struct     file_open_file::file      [moved]
+│    moved from file_get_fd@L271
+│  → struct     file_open_file::object    [moved]
+│    moved from create_file@L608
+│  → struct     file_get_kernel_obj_list::file [moved]
+│    moved from file_get_fd_type@L262
+│  → struct     file_get_kernel_obj_list::file [moved]
+│    moved from file_dump@L255
+│  → struct     file_destroy::file        [moved]
+│    moved from file_dump@L255
+│  → struct     file_destroy::object -> file [moved+cosmetic]
+│    moved from create_file@L194
+│  → struct     create_file::object       [moved]
+│    moved from file_open_file@L525
+│  → struct     create_file::fd           [moved]
+│    moved from create_file@L194
+│  → struct     create_file::object_params [moved]
+│    moved from create_file@L608
+│  → struct     create_file::dir          [moved]
+│    moved from create_file@L608
+│  → struct     create_file::object       [moved]
+│    moved from create_file@L194
+│
+└───────────────────────────────────────────────────────
+
+Summary: 2 added, 2 modified, 34 moved across 1 file
+Analyzed 88 entities, 50 unchanged filtered out
