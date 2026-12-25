@@ -5,7 +5,9 @@ machine. Wine is LGPL 2.1 or later: anyone given a build of this tree is owed th
 
 - `land/programs.txt` names the Wine programs we changed.
 - `land/build.sh` builds just those, as Windows modules, into `land/out`.
-- `land/test.sh` runs `land/tests/*.sh` with those modules laid over a stock Wine build (`WINEDLLPATH=land/out`).
+- `land/test.sh` runs `land/tests/*.sh` with those modules laid over a stock Wine build. `WINEDLLPATH=land/out` is
+  not enough for that: Wine looks in its own module directory first, so a program the stock build already has would
+  still be the stock one. The workflow mounts `land/out` over that directory before the tests.
 - `.github/workflows/land.yml` does both on a land machine for every push.
 - `land/stdiopipe` and `land/bin/winenode` make Node run when its output is piped. Stock Wine hands a Windows
   program the Unix pipe itself, and Node (libuv) gives up on it with `Error: open EISDIR`. `winenode ARGS` starts
