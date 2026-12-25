@@ -6,6 +6,7 @@
 here=$(cd "$(dirname "$0")" && pwd); src="$here/netfx"; setup="$here/../setup-mono.sh"
 work=$(mktemp -d); cd "$work"
 lines=(); bad=0
+echo ".NET Framework programs on wine-mono"
 say()  { lines+=("$1"); echo "$1"; }
 must() { if [ "$2" = ok ]; then say "PASS $1"; else say "FAIL $1"; bad=1; fi; }   # fails the test
 try()  { if [ "$2" = ok ]; then say "PASS $1"; else say "FAIL $1 (optional)"; fi; }
