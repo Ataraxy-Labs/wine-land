@@ -7,6 +7,15 @@ check() {  # check NAME WANT GOT
 }
 d=$(mktemp -d /tmp/land-ps.XXXXXX); cd "$d"
 
+# WINEDLLPATH does not put our powershell.exe ahead of the stock one: Wine looks up a module that carries the
+# "Wine builtin DLL" mark by name, and searches its own directory before WINEDLLPATH (set_dll_path in
+# dlls/ntdll/unix/loader.c). So run a copy without the mark, as a plain Windows program, from the current directory.
+ours="$WINEDLLPATH/x86_64-windows/powershell.exe"
+echo "mark in our build: [$(dd if="$ours" bs=1 skip=64 count=16 2>/dev/null | tr -d '\0')]"
+cp "$ours" powershell.exe
+head -c 16 /dev/zero | dd of=powershell.exe bs=1 seek=64 conv=notrunc 2>/dev/null
+export WINEDLLOVERRIDES="powershell.exe=n"
+
 out=$(wine cmd /c powershell -Command "Write-Output bridged-ok" 2>&1 | tr -d '\r')
 check "cmd /c powershell -Command" "bridged-ok" "$out"
 
