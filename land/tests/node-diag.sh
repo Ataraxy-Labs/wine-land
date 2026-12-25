@@ -29,4 +29,7 @@ for v in v18.20.4 v22.11.0; do
   wine "$M" -p process.platform < /dev/null > "$T/o" 2> "$T/e"; row "in=null out=file err=file" $?
   wine "$M" -p process.platform < /dev/null 2> "$T/e" | cat > "$T/o"; row "in=null out=PIPE err=file" "${PIPESTATUS[0]}"
 done
+echo "--- land/tests/node.sh, line by line"
+bash land/tests/node.sh 2>&1
+echo "node.sh rc=$?"
 exit 1

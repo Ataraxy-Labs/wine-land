@@ -4,13 +4,11 @@
 #include <winternl.h>
 #include <stdio.h>
 
-NTSTATUS NTAPI NtSetInformationFile(HANDLE, IO_STATUS_BLOCK *, void *, ULONG, int);
-
 static NTSTATUS query(HANDLE h, int class, void *buf, ULONG len)
 {
     IO_STATUS_BLOCK io;
     memset(buf, 0, len);
-    return NtQueryInformationFile(h, &io, buf, len, class);
+    return NtQueryInformationFile(h, &io, buf, len, (FILE_INFORMATION_CLASS)class);
 }
 
 int main(int argc, char **argv)
@@ -43,7 +41,7 @@ int main(int argc, char **argv)
         fprintf(f, "  NtQueryInformationFile(FilePipeInformation)      = %08lx\n", (ULONG)st);
         st = query(dup, 24, buf, sizeof(buf));
         fprintf(f, "  NtQueryInformationFile(FilePipeLocalInformation) = %08lx\n", (ULONG)st);
-        st = NtSetInformationFile(dup, &io, pipe_info, sizeof(pipe_info), 23);
+        st = NtSetInformationFile(dup, &io, pipe_info, sizeof(pipe_info), (FILE_INFORMATION_CLASS)23);
         fprintf(f, "  NtSetInformationFile(FilePipeInformation)        = %08lx\n", (ULONG)st);
         SetLastError(0);
         ok = SetNamedPipeHandleState(dup, &mode, NULL, NULL);
