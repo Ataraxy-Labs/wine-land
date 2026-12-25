@@ -37,5 +37,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 flex bison > /dev/null
           time bash land/build.sh
+      - name: Lay them over the stock build
+        # Wine looks in its own module directory before WINEDLLPATH, so a program the stock build already has
+        # (sc.exe) is only replaced by putting ours in front of that directory.
+        run: |
+          d=/opt/wine/$WINE_BUILD/lib/wine/x86_64-windows
+          sudo mount -t overlay overlay -o "lowerdir=$PWD/land/out/x86_64-windows:$d" "$d"
+          cmp "$d/sc.exe" land/out/x86_64-windows/sc.exe && echo "sc.exe in $d is ours"
       - name: Test them over the stock build
         run: bash land/test.sh
