@@ -42,7 +42,6 @@ must "hello.exe is a CLR assembly, not a native program" "$(ok is_clr hello.exe)
 if [ ! -d "${WINEPREFIX:-$HOME/.wine}/drive_c/windows/mono" ]; then
   run 60 wine hello.exe
   say "INFO before setup-mono: wine hello.exe -> rc=$rc, $(echo "$out" | grep -c '^CLR=') CLR lines, said: $(echo "$out" | head -2 | tr '\n' ' ' | cut -c1-120)"
-  say "INFO wine works at all: $(wine --version) cmd says '$(wine cmd /c echo hi 2>&1 | tr -d '\r')' winepath says '$(winepath -w "$work" 2>&1 | tr -d '\r')' TMPDIR=$work"
 fi
 
 # 2. wine-mono

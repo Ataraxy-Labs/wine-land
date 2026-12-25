@@ -58,11 +58,11 @@ can_link() {   # can_link DIR: user xattrs and hard links both work in DIR
   rm -f "$f" "$f.2"; return $r
 }
 store="${SETUP_MONO_STORE:-$prefix-mono}"
-if [ ! -e "$prefix/drive_c/windows/mono" ] && ! can_link "$prefix/drive_c/windows"; then
+if [ ! -e "$prefix/drive_c/windows/mono" ] && [ ! -L "$prefix/drive_c/windows/mono" ] && ! can_link "$prefix/drive_c/windows"; then
   mkdir -p "$store"
   can_link "$store" || { echo "setup-mono: neither $prefix nor $store can hold user xattrs and hard links; set SETUP_MONO_STORE to a directory that can"; exit 1; }
   ln -s "$store" "$prefix/drive_c/windows/mono"
-  echo "setup-mono: $prefix cannot hold user xattrs or hard links ($(df --output=fstype "$prefix" 2>/dev/null | tail -1)), so windows/mono is a symlink to $store ($(df --output=fstype "$store" 2>/dev/null | tail -1))"
+  echo "setup-mono: $prefix cannot hold user xattrs ($(df --output=fstype "$prefix" 2>/dev/null | tail -1)), so windows/mono is a symlink to $store ($(df --output=fstype "$store" 2>/dev/null | tail -1))"
 fi
 size() { du -skc "$prefix" "$store" 2>/dev/null | tail -1 | cut -f1; }
 before=$(size)
