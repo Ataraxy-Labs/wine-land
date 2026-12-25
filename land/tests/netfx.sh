@@ -55,7 +55,7 @@ say "INFO $(echo "$out" | grep '^setup-mono: .*sha256' | tail -1)"
 say "INFO $(echo "$out" | tail -1)"
 must "setup-mono.sh installs wine-mono" "$([ $rc -eq 0 ] && echo ok)"
 [ $rc -eq 0 ] || { lines+=("$(echo "$out" | cut -c1-300)"); finish; }
-say "INFO uninstaller --list: $(wine uninstaller --list 2>/dev/null | tr -d '\r' | grep -i mono | tr '\n' ';')"
+say "INFO uninstaller --list: $(wine uninstaller --list 2>&1 | tr -d '\r' | grep -i mono | tr '\n' ';')"
 t=$(date +%s.%N); out=$(bash "$setup" 2>&1); rc=$?
 must "setup-mono.sh a second time does nothing ($(awk -v a="$t" -v b="$(date +%s.%N)" 'BEGIN{printf "%.2f", b-a}') s): $out" "$([ $rc -eq 0 ] && echo "$out" | grep -q 'nothing to do' && echo ok)"
 

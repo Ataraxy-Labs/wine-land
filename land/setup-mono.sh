@@ -20,7 +20,8 @@ msi="$cache/$name"
 now() { date +%s.%N; }
 since() { awk -v a="$1" -v b="$(now)" 'BEGIN{printf "%.1f", b-a}'; }
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-listed() { local l; l=$(wine uninstaller --list 2>/dev/null | tr -d '\r' || true); grep -q 'Wine Mono' <<<"$l"; }
+# uninstaller --list writes to stderr
+listed() { local l; l=$(wine uninstaller --list 2>&1 | tr -d '\r' || true); grep -q 'Wine Mono' <<<"$l"; }
 
 if [ -d "$monodir" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$ver" ]; then
   echo "setup-mono: wine-mono $ver is already installed in $prefix, nothing to do"; exit 0
