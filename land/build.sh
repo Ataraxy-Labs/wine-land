@@ -13,4 +13,8 @@ for p in $(grep -v '^#' land/programs.txt); do
   cp "programs/$p/x86_64-windows/$m" land/out/x86_64-windows/
   echo "built $m"
 done
-ls -la land/out/x86_64-windows
+# stdiopipe is ours, not a Wine program: one file, built with the same compiler
+mkdir -p land/out/bin
+x86_64-w64-mingw32-gcc -O2 -Wall -o land/out/bin/stdiopipe.exe land/stdiopipe/stdiopipe.c -lntdll 2>&1 | tail -20
+[ -f land/out/bin/stdiopipe.exe ] && echo "built stdiopipe.exe"
+ls -la land/out/x86_64-windows land/out/bin
