@@ -11,6 +11,7 @@ console.error('to stderr');
 for (let i = 0; i < 20000; i++) console.log('line ' + i);
 process.exitCode = 0;
 JS
+echo "node.exe v20.18.0, v18.20.4 and v22.11.0 through land/bin/winenode: stdout, stderr and stdin piped, exit codes"
 for v in v20.18.0 v18.20.4 v22.11.0; do
   export WINENODE_EXE=$(get_node $v) || { bad "$v: download"; continue; }
   echo "== node $v"
