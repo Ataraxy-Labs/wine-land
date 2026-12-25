@@ -4861,6 +4861,61 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             info->EffectiveAccess = FILE_ALL_ACCESS; /* FIXME */
         }
         break;
+    case FilePipeInformation:
+    case FilePipeLocalInformation:
+        /* Only a Unix pipe or socket that was given to us as a handle gets here (the stdout of
+         * "wine foo.exe | cat"); a pipe made in Wine has no Unix fd and is answered by the server.
+         * It is a connected, blocking byte pipe, and we hold the client end. */
+        if (fstat( fd, &st ) == -1) status = errno_to_status( errno );
+        else if (!S_ISFIFO(st.st_mode) && !S_ISSOCK(st.st_mode))
+        {
+            FIXME("Unsupported class (%d)\n", class);
+            status = STATUS_NOT_IMPLEMENTED;
+        }
+        else if (class == FilePipeInformation)
+        {
+            FILE_PIPE_INFORMATION *info = ptr;
+
+            info->ReadMode       = FILE_PIPE_BYTE_STREAM_MODE;
+            info->CompletionMode = FILE_PIPE_QUEUE_OPERATION;
+        }
+        else
+        {
+            FILE_PIPE_LOCAL_INFORMATION *info = ptr;
+            int size = 0, avail = 0, flags = fcntl( fd, F_GETFL );
+
+#ifdef F_GETPIPE_SZ
+            if (S_ISFIFO(st.st_mode)) size = fcntl( fd, F_GETPIPE_SZ );
+#endif
+            if (size <= 0) size = 65536;
+#ifdef FIONREAD
+            if (ioctl( fd, FIONREAD, &avail ) == -1 || avail < 0) avail = 0;
+#endif
+            if (avail > size) avail = size;
+            memset( info, 0, sizeof(*info) );
+            info->NamedPipeType = FILE_PIPE_TYPE_BYTE;
+            /* the direction is the server's: what we read, it sends */
+            if (S_ISSOCK(st.st_mode) || flags == -1 || (flags & O_ACCMODE) == O_RDWR)
+                info->NamedPipeConfiguration = FILE_PIPE_FULL_DUPLEX;
+            else if ((flags & O_ACCMODE) == O_RDONLY)
+                info->NamedPipeConfiguration = FILE_PIPE_OUTBOUND;
+            else
+                info->NamedPipeConfiguration = FILE_PIPE_INBOUND;
+            info->MaximumInstances    = 1;
+            info->CurrentInstances    = 1;
+            info->InboundQuota        = size;
+            info->OutboundQuota       = size;
+            if (S_ISFIFO(st.st_mode) && (flags & O_ACCMODE) == O_WRONLY)
+                info->WriteQuotaAvailable = size - avail;  /* what the reader has not taken yet */
+            else
+            {
+                info->ReadDataAvailable   = avail;
+                info->WriteQuotaAvailable = size;
+            }
+            info->NamedPipeState = FILE_PIPE_CONNECTED_STATE;
+            info->NamedPipeEnd   = FILE_PIPE_CLIENT_END;
+        }
+        break;
     default:
         FIXME("Unsupported class (%d)\n", class);
         status = STATUS_NOT_IMPLEMENTED;
