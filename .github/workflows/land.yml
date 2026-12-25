@@ -1,0 +1,41 @@
+name: land
+on:
+  push:
+env:
+  WINE_BUILD: wine-12.0-rc2-amd64-wow64
+jobs:
+  build-test:
+    runs-on: land-8vcpu
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore the stock Wine build
+        id: wine
+        uses: actions/cache@v4
+        with:
+          path: ~/wine.sqfs
+          key: ${{ env.WINE_BUILD }}-sqfs-v1
+      - name: Make its image (first job only)
+        if: steps.wine.outputs.cache-hit != 'true'
+        run: |
+          mkdir ~/w && cd ~/w
+          curl -fsSL https://github.com/Kron4ek/Wine-Builds/releases/download/12.0-rc2/$WINE_BUILD.tar.xz | tar -xJ
+          WINEDEBUG=-all WINEPREFIX=$PWD/.wine $WINE_BUILD/bin/wineboot --init
+          WINEPREFIX=$PWD/.wine $WINE_BUILD/bin/wineserver --wait
+          mksquashfs $WINE_BUILD .wine ~/wine.sqfs -comp zstd -Xcompression-level 12 -noappend -quiet -no-progress
+      - name: Mount it
+        run: |
+          sudo mkdir -p /opt/wine /opt/wine-rw
+          sudo mount -o loop,ro ~/wine.sqfs /opt/wine
+          sudo mount -t tmpfs tmpfs /opt/wine-rw
+          sudo mkdir /opt/wine-rw/up /opt/wine-rw/work && sudo chown -R "$(id -u)" /opt/wine-rw
+          mkdir -p ~/.wine
+          sudo mount -t overlay overlay -o lowerdir=/opt/wine/.wine,upperdir=/opt/wine-rw/up,workdir=/opt/wine-rw/work ~/.wine
+          echo "/opt/wine/$WINE_BUILD/bin" >> "$GITHUB_PATH"
+      - name: Build our programs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 flex bison > /dev/null
+          time bash land/build.sh
+      - name: Test them over the stock build
+        run: bash land/test.sh

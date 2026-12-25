@@ -269,15 +269,77 @@ static DWORD query_service( SC_HANDLE manager, const WCHAR *name )
     return ret;
 }
 
+/* "sc query" with no service name lists the services, as it does on Windows: those of type= (service, driver, all)
+ * in state= (active, inactive, all), which default to the running Win32 services. */
+static DWORD enum_services( SC_HANDLE manager, int argc, const WCHAR *argv[] )
+{
+    DWORD type = SERVICE_WIN32, state = SERVICE_ACTIVE, needed = 0, count = 0, resume = 0, i, ret = ERROR_SUCCESS;
+    ENUM_SERVICE_STATUS_PROCESSW *list;
+    int a;
+
+    for (a = 2; a + 1 < argc; a += 2)
+    {
+        if (!wcsicmp( argv[a], L"type=" ))
+        {
+            if (!wcsicmp( argv[a + 1], L"driver" )) type = SERVICE_DRIVER;
+            else if (!wcsicmp( argv[a + 1], L"all" )) type = SERVICE_WIN32 | SERVICE_DRIVER;
+            else if (!wcsicmp( argv[a + 1], L"service" )) type = SERVICE_WIN32;
+            else return ERROR_INVALID_COMMAND_LINE;
+        }
+        else if (!wcsicmp( argv[a], L"state=" ))
+        {
+            if (!wcsicmp( argv[a + 1], L"inactive" )) state = SERVICE_INACTIVE;
+            else if (!wcsicmp( argv[a + 1], L"all" )) state = SERVICE_STATE_ALL;
+            else if (!wcsicmp( argv[a + 1], L"active" )) state = SERVICE_ACTIVE;
+            else return ERROR_INVALID_COMMAND_LINE;
+        }
+        else return ERROR_INVALID_COMMAND_LINE;
+    }
+
+    EnumServicesStatusExW( manager, SC_ENUM_PROCESS_INFO, type, state, NULL, 0, &needed, &count, &resume, NULL );
+    if (!needed) return ERROR_SUCCESS;
+    if (!(list = malloc( needed ))) return ERROR_OUTOFMEMORY;
+    resume = 0;
+    if (!EnumServicesStatusExW( manager, SC_ENUM_PROCESS_INFO, type, state, (BYTE *)list, needed, &needed, &count, &resume, NULL ))
+    {
+        ret = GetLastError();
+        WINE_ERR("failed to list the services %lu\n", ret);
+        free( list );
+        return ret;
+    }
+    for (i = 0; i < count; i++)
+    {
+        const SERVICE_STATUS_PROCESS *s = &list[i].ServiceStatusProcess;
+        printf( "\nSERVICE_NAME: %ls\n"
+                "DISPLAY_NAME: %ls\n"
+                "        TYPE               : %lx  %ls\n"
+                "        STATE              : %lx  %ls\n"
+                "        WIN32_EXIT_CODE    : %lu  (0x%lx)\n"
+                "        SERVICE_EXIT_CODE  : %lu  (0x%lx)\n"
+                "        CHECKPOINT         : 0x%lx\n"
+                "        WAIT_HINT          : 0x%lx\n",
+                list[i].lpServiceName, list[i].lpDisplayName,
+                s->dwServiceType, service_type_string( s->dwServiceType ),
+                s->dwCurrentState, service_state_string( s->dwCurrentState ),
+                s->dwWin32ExitCode, s->dwWin32ExitCode,
+                s->dwServiceSpecificExitCode, s->dwServiceSpecificExitCode,
+                s->dwCheckPoint, s->dwWaitHint );
+    }
+    free( list );
+    return ERROR_SUCCESS;
+}
+
 int __cdecl wmain( int argc, const WCHAR *argv[] )
 {
     SC_HANDLE manager, service;
     SERVICE_STATUS status;
     DWORD ret = ERROR_SUCCESS;
+    /* "sc query", alone or followed by type= and state=, names no service */
+    BOOL lists = argc >= 2 && !wcsicmp( argv[1], L"query" ) && (argc == 2 || (wcslen( argv[2] ) && argv[2][wcslen( argv[2] ) - 1] == '='));
 
-    if (argc < 3) usage();
+    if (argc < 3 && !lists) usage();
 
-    if (argv[2][0] == '\\' && argv[2][1] == '\\')
+    if (!lists && argv[2][0] == '\\' && argv[2][1] == '\\')
     {
         WINE_FIXME("server argument not supported\n");
         return ERROR_INVALID_COMMAND_LINE;
@@ -422,6 +484,10 @@ int __cdecl wmain( int argc, const WCHAR *argv[] )
             ret = GetLastError();
             WINE_ERR("failed to open service %lu\n", ret);
         }
+    }
+    else if (lists)
+    {
+        ret = enum_services( manager, argc, argv );
     }
     else if (!wcsicmp( argv[1], L"query" ))
     {
